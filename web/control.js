@@ -32,7 +32,7 @@ const fmtMin = (m) => (m == null ? '-' : m < 1 ? '1분 안' : Math.round(m) + '�
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (id) => document.getElementById(id);
 
-const labels = {}; // 이 관제 화면에서 붙인 이름 (예: 페르소나). 없으면 callId
+const labels = {}; // 이 관제 화면에서 붙인 이름 (예: 페르소나). 없으면 정류장·인원으로 부른다 (callId는 승객 목록에만 작게)
 const lastStatus = {}; // 상태가 바뀔 때만 방송 문구를 띄우려고
 let map;
 let mapBounds;
@@ -284,9 +284,10 @@ function renderCalls(calls) {
       const st = c.busId && busStyle(c.busId);
       return (
         `<li class="${c.status === 'COMPLETED' || c.status === 'REJECTED' || c.status === 'CANCELED' ? 'done' : ''}" style="--c:${st ? st.color : 'inherit'}">` +
-        `<span class="nm">${esc(labels[c.callId] || c.callId)}${st ? `<em>${st.name}</em>` : ''}</span>` +
+        `<span class="nm">${esc(labels[c.callId] || `${stopName(c.originId)} → ${stopName(c.destId)}`)}</span>` +
         `<span class="st ${c.status}">${text}</span>` +
-        `<span class="rt">${c.requestClock} ${esc(stopName(c.originId))} → ${esc(stopName(c.destId))}, ${c.partySize}명</span></li>`
+        `<span class="rt">${st ? `<em>${st.name}</em>` : ''}${c.requestClock} 호출${labels[c.callId] ? ` ${esc(stopName(c.originId))} → ${esc(stopName(c.destId))}` : ''}, ${c.partySize}명` +
+        `<small title="앱 화면의 배차 ID와 맞춰 볼 때">배차 ID ${esc(c.callId)}</small></span></li>`
       );
     })
     .join('');
@@ -317,7 +318,7 @@ function renderJudge(calls) {
     .join('');
   const result = d.chosen ? '' : `<p class="judge-note" style="color:var(--warn)">조건에 맞는 버스가 없어 15분까지 매초 다시 찾아요.</p>`;
   $('judge').innerHTML =
-    `<p class="judge-title"><b>${esc(labels[c.callId] || c.callId)}</b> ${esc(stopName(c.originId))} → ${esc(stopName(c.destId))}, ${c.partySize}명<span>${d.clock} 판정</span></p>` +
+    `<p class="judge-title">${labels[c.callId] ? `${esc(labels[c.callId])} ` : ''}<b>${esc(stopName(c.originId))} → ${esc(stopName(c.destId))}</b>, ${c.partySize}명<span>${d.clock} 판정</span></p>` +
     `<div class="cands">${rows}</div>${result}` +
     `<p class="judge-note">점수 = 새 승객이 내릴 때까지 걸리는 분 + 이미 탄 승객이 늦어지는 분. 가장 낮은 버스에 배정. 대기 15분, 지연 5분을 넘으면 제외.</p>`;
 }
@@ -326,14 +327,17 @@ function renderJudge(calls) {
 function announce(calls) {
   for (const c of [...calls].reverse()) {
     if (lastStatus[c.callId] === c.status) continue;
-    const who = labels[c.callId] || c.callId;
+    // 방송에는 callId(c-1 같은 내부 번호)를 쓰지 않고 정류장·인원으로 말한다. 페르소나처럼 이름을 붙인 호출만 이름을 앞에
+    const pre = labels[c.callId] ? `${labels[c.callId]}: ` : '';
+    const from = stopName(c.originId);
+    const n = `${c.partySize}명`;
     const bus = c.busId ? busStyle(c.busId).name : '';
-    if (c.status === 'ASSIGNED') broadcast(`${who}: ${bus} 배정. ${stopName(c.originId)}에서 약 ${fmtMin(c.etaPickupMin)} 뒤 탑승`);
-    else if (c.status === 'REQUESTED') broadcast(`${who}: 지금 조건에 맞는 버스가 없어 다시 찾는 중 (최대 15분)`);
-    else if (c.status === 'ONBOARD') broadcast(`${who}: ${stopName(c.originId)}에서 ${bus}에 탑승`);
-    else if (c.status === 'COMPLETED') broadcast(`${who}: ${stopName(c.destId)}에서 내림. 귀가 완료`);
-    else if (c.status === 'REJECTED') broadcast(`${who}: 15분 안에 탈 수 있는 버스가 없어 배차하지 못함`);
-    else if (c.status === 'CANCELED') broadcast(`${who}: 승객이 호출을 취소함${bus ? `. ${bus} 노선에서 뺌` : ''}`);
+    if (c.status === 'ASSIGNED') broadcast(`${pre}${from}에서 ${n}, ${bus} 배정. 약 ${fmtMin(c.etaPickupMin)} 뒤 탑승`);
+    else if (c.status === 'REQUESTED') broadcast(`${pre}${from}에서 ${n} 호출. 지금 조건에 맞는 버스가 없어 다시 찾는 중 (최대 15분)`);
+    else if (c.status === 'ONBOARD') broadcast(`${pre}${from}에서 ${n}이 ${bus}에 탑승`);
+    else if (c.status === 'COMPLETED') broadcast(`${pre}${stopName(c.destId)}에서 ${n} 내림. 귀가 완료`);
+    else if (c.status === 'REJECTED') broadcast(`${pre}${from}에서 ${n}, 15분 안에 탈 수 있는 버스가 없어 배차하지 못함`);
+    else if (c.status === 'CANCELED') broadcast(`${pre}${from}에서 ${n} 호출 취소${bus ? `. ${bus} 노선에서 뺌` : ''}`);
     lastStatus[c.callId] = c.status;
   }
 }
@@ -392,7 +396,7 @@ async function call(originId, destId, size, label) {
   try {
     const r = await api('POST', '/calls', { originId, destId, partySize: size });
     if (label) labels[r.callId] = label;
-    formMsg(`${label || r.callId} 호출함: ${stopName(originId)} → ${stopName(destId)}, ${size}명`);
+    formMsg(`${label ? `${label} ` : ''}호출함: ${stopName(originId)} → ${stopName(destId)}, ${size}명`);
     await poll();
     return r;
   } catch (e) {
