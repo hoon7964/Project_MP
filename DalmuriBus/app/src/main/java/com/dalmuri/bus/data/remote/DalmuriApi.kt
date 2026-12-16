@@ -16,6 +16,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Streaming
+import java.util.concurrent.TimeUnit
 
 /**
  * 우리 서버 API (공통 규약 3). 진짜 서버(Retrofit)와 FakeDalmuriApi가 같은 모양을 따른다.
@@ -58,7 +59,12 @@ interface DalmuriApi {
         fun create(baseUrl: String): DalmuriApi {
             // 요청 줄과 응답 코드만 Logcat(태그 okhttp.OkHttpClient)에 찍음. BODY로 하면 지도 이미지까지 찍혀서 BASIC
             val logging = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
-            val client = OkHttpClient.Builder().addInterceptor(logging).build()
+            // 무료 서버(Render)는 잠들었다 깨는 데 30초~1분 걸려서, 기본 10초 대신 60초까지 기다림
+            val client = OkHttpClient.Builder()
+                .addInterceptor(logging)
+                .connectTimeout(60, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .build()
             return Retrofit.Builder()
                 .baseUrl(baseUrl)
                 .client(client)

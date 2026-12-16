@@ -45,6 +45,7 @@ private const val API_ANDROID_17 = 37
 
 private fun hasLocalNetwork(context: Context): Boolean =
     AppConfig.USE_FAKE_SERVER ||                // 가짜 서버는 네트워크를 안 씀
+    AppConfig.BASE_URL.startsWith("https://") || // 배포 서버(인터넷)는 로컬 네트워크 권한이 필요 없음
         Build.VERSION.SDK_INT < API_ANDROID_17 || // Android 16 이하는 권한 필요 없음
         ContextCompat.checkSelfPermission(context, LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
